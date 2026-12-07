@@ -1,0 +1,1247 @@
+import "./zod-bootstrap";
+import {
+  McpServer,
+  ResourceNotFoundError,
+  ResourceTemplate,
+  type CallToolResult,
+  type McpRequestContext,
+} from "@modelcontextprotocol/server";
+import { createMcpHandler } from "agents/mcp/server";
+import { requireMcpAuth } from "@better-auth/mcp";
+import { env } from "cloudflare:workers";
+import { z } from "zod";
+import { auth, mcpResource } from "./auth";
+import { migrateAuthDatabase } from "./auth-migrations";
+import {
+  getCompanySettings,
+  inviteCompanyMember,
+  listCompanyMembers,
+  listUserCompanies,
+  removeCompanyMember,
+  updateCompanySettings,
+  type SettingsCacheStore,
+} from "./company-tools";
+import { createTenantRouter, type TenantRunner } from "./db";
+import { createEmbedder, embedTexts, type Embedder } from "./embeddings";
+import { isMigrationAuthorized } from "./migration-auth";
+import {
+  getOAuthAuthorizationRedirect,
+  getOAuthConsentQuery,
+} from "./oauth-flow";
+import {
+  addPolicyDocument,
+  findProductsByMeaning,
+  searchSalesPolicy,
+} from "./retrieval";
+import {
+  ORDERS_TABLE_HTML,
+  ORDER_FORM_HTML,
+  RESOURCE_MIME_TYPE,
+  SALES_CHART_HTML,
+} from "./generated/widgets";
+import {
+  BUSINESS_QUESTIONS,
+  COMPANY_CURRENCIES,
+  DESIGN_COMPARISONS,
+  ORDER_STATUSES,
+  RecoverableToolError,
+  SUMMARY_GROUPS,
+  answerBusinessQuestion,
+  compareDesigns,
+  createOrder,
+  describeSchema,
+  getOrderById,
+  getOrderFormContext,
+  getSalesSummary,
+  listOrders,
+} from "./sales-queries";
+import {
+  createTenantEnvelope,
+  resolveTenantContext,
+  type D1DatabaseLike,
+  type TenantContext,
+} from "./tenant";
+
+function tenantFromContext(ctx: McpRequestContext): TenantContext {
+  const props = ctx.authInfo?.extra;
+  if (!props) throw new Error("Authenticated tenant context is missing.");
+
+  const userId = typeof props.userId === "string" ? props.userId : "";
+  const orgId = typeof props.orgId === "string" ? props.orgId : "";
+  const role = props.role === "admin" ? "admin" : "member";
+  const tier = props.tier === "enterprise" ? "enterprise" : "shared";
+  const databaseBinding =
+    typeof props.databaseBinding === "string" && props.databaseBinding
+      ? props.databaseBinding
+      : tier === "enterprise"
+        ? "ENTERPRISE_HYPERDRIVE"
+        : "HYPERDRIVE";
+  const email = typeof props.email === "string" ? props.email : undefined;
+
+  if (!userId || !orgId) {
+    throw new Error("Authenticated tenant context is incomplete.");
+  }
+
+  return { userId, orgId, role, tier, databaseBinding, email };
+}
+
+function toolError(message: string): CallToolResult {
+  return {
+    isError: true,
+    content: [{ type: "text", text: message }],
+  };
+}
+
+function sanitizeToolFailure(
+  action: string,
+  requestId: string,
+  error: unknown,
+): CallToolResult {
+  if (error instanceof RecoverableToolError) {
+    return toolError(error.message);
+  }
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code)
+      : undefined;
+  console.error(`${action} failed`, { requestId, code });
+  return toolError(
+    `Unable to ${action}. Verify your database configuration and input values.`,
+  );
+}
+
+export interface ServerDependencies {
+  tenantRunner?: (tenant: TenantContext) => TenantRunner;
+  d1?: D1DatabaseLike;
+  settingsCache?: SettingsCacheStore;
+  embedder?: Embedder;
+}
+
+export function createSalesMcpServer(
+  ctx: McpRequestContext,
+  deps: ServerDependencies = {},
+): McpServer {
+  const tenant = tenantFromContext(ctx);
+  const envelope = createTenantEnvelope(tenant);
+  const server = new McpServer({
+    name: "stockroom-step-09",
+    version: "1.0.0",
+  });
+
+  const UI_URIS = {
+    ordersTable: "ui://stockroom/orders-table.html",
+    salesChart: "ui://stockroom/sales-chart.html",
+    orderForm: "ui://stockroom/order-form.html",
+  } as const;
+
+  const uiWidgets = [
+    {
+      name: "orders-table-widget",
+      uri: UI_URIS.ordersTable,
+      title: "Stockroom Orders Table",
+      description: "Interactive React orders table widget with status filters and cursor pagination.",
+      html: ORDERS_TABLE_HTML,
+    },
+    {
+      name: "sales-chart-widget",
+      uri: UI_URIS.salesChart,
+      title: "Stockroom Sales Chart",
+      description: "Interactive React sales breakdown chart widget grouped by month, product, or customer.",
+      html: SALES_CHART_HTML,
+    },
+    {
+      name: "order-form-widget",
+      uri: UI_URIS.orderForm,
+      title: "Stockroom Order Form",
+      description: "Interactive React order-entry form widget that submits through create_order.",
+      html: ORDER_FORM_HTML,
+    },
+  ];
+
+  for (const widget of uiWidgets) {
+    server.registerResource(
+      widget.name,
+      widget.uri,
+      {
+        title: widget.title,
+        description: widget.description,
+        mimeType: RESOURCE_MIME_TYPE,
+      },
+      async () => ({
+        contents: [
+          {
+            uri: widget.uri,
+            mimeType: RESOURCE_MIME_TYPE,
+            text: widget.html,
+          },
+        ],
+      }),
+    );
+  }
+
+  const d1 = deps.d1 ?? env.DB;
+  const settingsCache = deps.settingsCache ?? env.SETTINGS_KV;
+  const forTenant: TenantRunner =
+    deps.tenantRunner?.(tenant) ?? createTenantRouter(env)(tenant);
+  const embedder: Embedder =
+    deps.embedder ??
+    createEmbedder({
+      ai: env.AI,
+      useTestEmbedder: env.USE_TEST_EMBEDDER === "true",
+    });
+
+  const orderTemplate = new ResourceTemplate("order://{orderId}", {
+    list: async () => {
+      const page = await forTenant((tx) =>
+        listOrders(tx, tenant.orgId, { limit: 25 }),
+      );
+      return {
+        resources: page.orders.map((order) => ({
+          uri: `order://${order.orderId}`,
+          name: `Order ${order.orderId}`,
+          title: `Order ${order.orderId} (${order.orderDate})`,
+          description: `${order.customerName} — ${order.orderStatus}`,
+          mimeType: "application/json",
+        })),
+      };
+    },
+  });
+
+  server.registerResource(
+    "stockroom-orders",
+    orderTemplate,
+    {
+      title: "Stockroom company orders",
+      description: "Read one order belonging to the signed-in user's company.",
+      mimeType: "application/json",
+    },
+    async (uri, variables) => {
+      const orderId =
+        typeof variables.orderId === "string" ? variables.orderId.trim() : "";
+      if (!orderId) {
+        throw new ResourceNotFoundError(uri.href, "Order not found.");
+      }
+
+      const order = await forTenant((tx) =>
+        getOrderById(tx, tenant.orgId, orderId),
+      );
+      if (!order) {
+        throw new ResourceNotFoundError(uri.href, "Order not found.");
+      }
+
+      return {
+        contents: [
+          {
+            uri: uri.href,
+            text: JSON.stringify(order, null, 2),
+            mimeType: "application/json",
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerPrompt(
+    "company_sales_brief",
+    {
+      title: "Company sales briefing",
+      description: "Draft a concise executive sales briefing for the active company.",
+      argsSchema: z.object({
+        focus: z.enum(["revenue", "customers", "products"]).default("revenue"),
+      }),
+    },
+    ({ focus }) => ({
+      messages: [
+        {
+          role: "user",
+          content: {
+            type: "text",
+            text: `Prepare a Stockroom executive briefing focused on ${focus} for the signed-in company (${tenant.orgId}). Use get_company_settings, get_sales_summary, search_sales_policy, and list_orders. Cite policy document IDs and lines when quoting rules, and never reference other companies.`,
+          },
+        },
+      ],
+    }),
+  );
+
+  server.registerTool(
+    "search_sales_policy",
+    {
+      title: "Search company sales policies by meaning",
+      description:
+        "Search the active company's sales policy documents (discounts, returns, credit terms) by meaning using pgvector. Returns up to 3 passages with documentId, line, and similarity score, or abstained=true when nothing meets the threshold. Always cite documentId and line in your answer, and if abstained=true tell the user the company's policies do not cover the question.",
+      inputSchema: z.object({
+        query: z
+          .string()
+          .trim()
+          .min(2)
+          .max(500)
+          .describe("The user's policy question in natural language."),
+        limit: z.number().int().min(1).max(3).default(3),
+      }),
+      outputSchema: z.object({
+        abstained: z.boolean(),
+        threshold: z.number(),
+        topSimilarity: z.number(),
+        message: z.string(),
+        passages: z.array(
+          z.object({
+            documentId: z.string(),
+            title: z.string(),
+            line: z.number().int(),
+            content: z.string(),
+            similarity: z.number(),
+          }),
+        ),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+    },
+    async ({ query, limit }) => {
+      try {
+        const result = await forTenant((tx) =>
+          searchSalesPolicy(tx, tenant.orgId, embedder, query, limit),
+        );
+        return {
+          content: [{ type: "text", text: result.message }],
+          structuredContent: result,
+        };
+      } catch (error) {
+        return sanitizeToolFailure("search sales policy", envelope.requestId, error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "find_products",
+    {
+      title: "Find products by meaning or SKU",
+      description:
+        "Search the active company's product catalog by meaning (for example 'something for keeping vaccines cold') or by SKU/product name using pgvector and Postgres full-text search. Cite product SKU, name, and unit price.",
+      inputSchema: z.object({
+        query: z
+          .string()
+          .trim()
+          .min(2)
+          .max(500)
+          .describe("Natural-language product need or product SKU/keyword."),
+        limit: z.number().int().min(1).max(10).default(5),
+      }),
+      outputSchema: z.object({
+        products: z.array(
+          z.object({
+            productId: z.string(),
+            sku: z.string(),
+            name: z.string(),
+            categoryName: z.string(),
+            description: z.string(),
+            unitPrice: z.number(),
+            semanticSimilarity: z.number(),
+            keywordRank: z.number(),
+            combinedScore: z.number(),
+          }),
+        ),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+    },
+    async ({ query, limit }) => {
+      try {
+        const result = await forTenant((tx) =>
+          findProductsByMeaning(tx, tenant.orgId, embedder, query, limit),
+        );
+        const text = result.products.length
+          ? result.products
+              .map(
+                (p) =>
+                  `${p.sku} — ${p.name} (${p.categoryName}, $${p.unitPrice.toFixed(2)}, score ${p.combinedScore.toFixed(3)}): ${p.description}`,
+              )
+              .join("\n")
+          : "No matching products found for your company.";
+        return {
+          content: [{ type: "text", text }],
+          structuredContent: result,
+        };
+      } catch (error) {
+        return sanitizeToolFailure("find products", envelope.requestId, error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "add_policy_document",
+    {
+      title: "Add or replace a company policy document",
+      description:
+        "Admin-only tool that splits a markdown policy document into one passage per rule, embeds each rule via Workers AI bge-m3, and replaces that document for the active company in one transaction.",
+      inputSchema: z.object({
+        documentId: z
+          .string()
+          .trim()
+          .regex(/^[a-z0-9._-]{2,64}$/)
+          .describe("Document slug such as discount-policy.md."),
+        title: z.string().trim().min(2).max(120),
+        content: z.string().trim().min(10).max(20000),
+      }),
+      outputSchema: z.object({
+        documentId: z.string(),
+        title: z.string(),
+        version: z.number().int(),
+        passageCount: z.number().int(),
+        updatedAt: z.string(),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+    },
+    async (args) => {
+      try {
+        const saved = await forTenant((tx) =>
+          addPolicyDocument(tx, tenant, embedder, args),
+        );
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Saved ${saved.documentId} (v${saved.version}) with ${saved.passageCount} embedded passage(s).`,
+            },
+          ],
+          structuredContent: saved,
+        };
+      } catch (error) {
+        return sanitizeToolFailure("add policy document", envelope.requestId, error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "describe_schema",
+    {
+      title: "Describe sales database schema",
+      description:
+        "Inspect Stockroom's 3NF Neon Postgres sales schema (tables, columns, primary/foreign keys, constraints, and company row counts). Optionally include staging.flat_sales.",
+      inputSchema: z.object({
+        includeStaging: z
+          .boolean()
+          .default(false)
+          .describe("Set true to also inspect staging.flat_sales."),
+      }),
+      outputSchema: z.object({
+        orgId: z.string(),
+        tables: z.array(
+          z.object({
+            schema: z.string(),
+            table: z.string(),
+            rowCount: z.number().int(),
+            columns: z.array(
+              z.object({
+                name: z.string(),
+                type: z.string(),
+                nullable: z.boolean(),
+              }),
+            ),
+            constraints: z.array(
+              z.object({
+                name: z.string(),
+                type: z.string(),
+                definition: z.string(),
+              }),
+            ),
+          }),
+        ),
+        designNotes: z.array(z.string()),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+    },
+    async ({ includeStaging }) => {
+      try {
+        const result = await forTenant((tx) =>
+          describeSchema(tx, tenant.orgId, includeStaging),
+        );
+        return {
+          content: [{ type: "text", text: result.summary }],
+          structuredContent: {
+            orgId: result.orgId,
+            tables: result.tables,
+            designNotes: result.designNotes,
+          },
+        };
+      } catch (error) {
+        return sanitizeToolFailure("describe sales schema", envelope.requestId, error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_orders",
+    {
+      title: "List company orders (interactive table)",
+      description:
+        "Show an interactive React orders table widget (and text fallback) to browse or filter the active company's orders by date range, customerId, productId, or status with cursor pagination. Use this when the user asks to view, browse, or page through orders.",
+      inputSchema: z.object({
+        dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        customerId: z.string().trim().min(1).max(64).optional(),
+        productId: z.string().trim().min(1).max(64).optional(),
+        status: z.enum(ORDER_STATUSES).optional(),
+        limit: z.number().int().min(1).max(50).default(10),
+        cursor: z.string().min(1).max(512).optional(),
+      }),
+      outputSchema: z.object({
+        orders: z.array(
+          z.object({
+            orderId: z.string(),
+            orderDate: z.string(),
+            orderStatus: z.enum(ORDER_STATUSES),
+            customerId: z.string(),
+            customerName: z.string(),
+            customerCity: z.string(),
+            itemCount: z.number().int(),
+            orderTotal: z.number(),
+          }),
+        ),
+        hasMore: z.boolean(),
+        nextCursor: z.string().optional(),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+      _meta: {
+        ui: { resourceUri: UI_URIS.ordersTable },
+      },
+    },
+    async (args) => {
+      try {
+        const result = await forTenant((tx) =>
+          listOrders(tx, tenant.orgId, args),
+        );
+        return {
+          content: [{ type: "text", text: result.summary }],
+          structuredContent: {
+            orders: result.orders,
+            hasMore: result.hasMore,
+            ...(result.nextCursor === undefined
+              ? {}
+              : { nextCursor: result.nextCursor }),
+          },
+        };
+      } catch (error) {
+        return sanitizeToolFailure("list orders", envelope.requestId, error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_sales_summary",
+    {
+      title: "Get completed sales summary (interactive chart)",
+      description:
+        "Show an interactive React sales bar chart and KPI summary (and text fallback) of completed revenue, orders, and units grouped by month, product, or customer. Use this when the user asks for charts, trends, or top-level sales breakdowns.",
+      inputSchema: z.object({
+        groupBy: z.enum(SUMMARY_GROUPS).default("month"),
+        dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        limit: z.number().int().min(1).max(50).default(12),
+      }),
+      outputSchema: z.object({
+        groupBy: z.enum(SUMMARY_GROUPS),
+        totals: z.object({
+          completedOrders: z.number().int(),
+          totalUnits: z.number().int(),
+          totalRevenue: z.number(),
+        }),
+        breakdown: z.array(
+          z.object({
+            key: z.string(),
+            label: z.string(),
+            orderCount: z.number().int(),
+            unitsSold: z.number().int(),
+            revenue: z.number(),
+          }),
+        ),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+      _meta: {
+        ui: { resourceUri: UI_URIS.salesChart },
+      },
+    },
+    async (args) => {
+      try {
+        const result = await forTenant((tx) =>
+          getSalesSummary(tx, tenant.orgId, args),
+        );
+        return {
+          content: [{ type: "text", text: result.summary }],
+          structuredContent: {
+            groupBy: result.groupBy,
+            totals: result.totals,
+            breakdown: result.breakdown,
+          },
+        };
+      } catch (error) {
+        return sanitizeToolFailure("summarize sales", envelope.requestId, error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "open_order_form",
+    {
+      title: "Open order entry form",
+      description:
+        "Open an interactive React order-entry form pre-populated with the active company's customers and products so the user can pick items, see totals, and submit via create_order. Use this when the user wants to enter or place a new order interactively without having already specified all IDs and quantities.",
+      inputSchema: z.object({}),
+      outputSchema: z.object({
+        customers: z.array(
+          z.object({
+            customerId: z.string(),
+            name: z.string(),
+            city: z.string(),
+          }),
+        ),
+        products: z.array(
+          z.object({
+            productId: z.string(),
+            sku: z.string(),
+            name: z.string(),
+            unitPrice: z.number(),
+          }),
+        ),
+        defaultOrderDate: z.string(),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+      _meta: {
+        ui: { resourceUri: UI_URIS.orderForm },
+      },
+    },
+    async () => {
+      try {
+        const context = await forTenant((tx) =>
+          getOrderFormContext(tx, tenant.orgId),
+        );
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Order form ready with ${context.customers.length} customer(s) and ${context.products.length} product(s).`,
+            },
+          ],
+          structuredContent: context,
+        };
+      } catch (error) {
+        return sanitizeToolFailure("load order form", envelope.requestId, error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "create_order",
+    {
+      title: "Create a sales order",
+      description:
+        "Create a new completed sales order for an existing customer of the active company in one database transaction, copying current catalog prices into order_items.",
+      inputSchema: z.object({
+        customerId: z.string().trim().min(1).max(64),
+        orderDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        items: z
+          .array(
+            z.object({
+              productId: z.string().trim().min(1).max(64),
+              quantity: z.number().int().min(1).max(1000),
+            }),
+          )
+          .min(1)
+          .max(25),
+      }),
+      outputSchema: z.object({
+        orderId: z.string(),
+        orderDate: z.string(),
+        orderStatus: z.enum(ORDER_STATUSES),
+        customerId: z.string(),
+        customerName: z.string(),
+        customerCity: z.string(),
+        orderTotal: z.number(),
+        items: z.array(
+          z.object({
+            lineNumber: z.number().int(),
+            productId: z.string(),
+            sku: z.string(),
+            productName: z.string(),
+            quantity: z.number().int(),
+            unitPrice: z.number(),
+            lineTotal: z.number(),
+          }),
+        ),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        const result = await forTenant((tx) =>
+          createOrder(tx, tenant.orgId, args),
+        );
+        return {
+          content: [{ type: "text", text: result.summary }],
+          structuredContent: {
+            orderId: result.orderId,
+            orderDate: result.orderDate,
+            orderStatus: result.orderStatus,
+            customerId: result.customerId,
+            customerName: result.customerName,
+            customerCity: result.customerCity,
+            orderTotal: result.orderTotal,
+            items: result.items,
+          },
+        };
+      } catch (error) {
+        return sanitizeToolFailure("create order", envelope.requestId, error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "answer_business_question",
+    {
+      title: "Answer a Stockroom sales question",
+      description:
+        "Answer one of ten fixed, parameterized business questions from the normalized 3NF sales tables for the active company.",
+      inputSchema: z.object({
+        question: z.enum(BUSINESS_QUESTIONS),
+        limit: z.number().int().min(1).max(50).default(10),
+      }),
+      outputSchema: z.object({
+        question: z.enum(BUSINESS_QUESTIONS),
+        title: z.string(),
+        description: z.string(),
+        rowCount: z.number().int(),
+        rows: z.array(z.record(z.string(), z.unknown())),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+    },
+    async ({ question, limit }) => {
+      try {
+        const result = await forTenant((tx) =>
+          answerBusinessQuestion(tx, tenant.orgId, question, limit),
+        );
+        return {
+          content: [{ type: "text", text: result.summary }],
+          structuredContent: {
+            question: result.question,
+            title: result.title,
+            description: result.description,
+            rowCount: result.rowCount,
+            rows: result.rows,
+          },
+        };
+      } catch (error) {
+        return sanitizeToolFailure(
+          "answer business question",
+          envelope.requestId,
+          error,
+        );
+      }
+    },
+  );
+
+  server.registerTool(
+    "compare_designs",
+    {
+      title: "Compare flat spreadsheet vs 3NF design",
+      description:
+        "Run a side-by-side comparison between staging.flat_sales and the normalized 3NF tables for the active company.",
+      inputSchema: z.object({
+        comparison: z
+          .enum(DESIGN_COMPARISONS)
+          .default("customer_city_conflicts"),
+      }),
+      outputSchema: z.object({
+        comparison: z.enum(DESIGN_COMPARISONS),
+        anomalyExplanation: z.string(),
+        flatResult: z.array(z.record(z.string(), z.unknown())),
+        normalizedResult: z.array(z.record(z.string(), z.unknown())),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+    },
+    async ({ comparison }) => {
+      try {
+        const result = await forTenant((tx) =>
+          compareDesigns(tx, tenant.orgId, comparison),
+        );
+        return {
+          content: [{ type: "text", text: result.summary }],
+          structuredContent: {
+            comparison: result.comparison,
+            anomalyExplanation: result.anomalyExplanation,
+            flatResult: result.flatResult,
+            normalizedResult: result.normalizedResult,
+          },
+        };
+      } catch (error) {
+        return sanitizeToolFailure(
+          "compare database designs",
+          envelope.requestId,
+          error,
+        );
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_my_companies",
+    {
+      title: "List my companies",
+      description:
+        "List the companies the signed-in user belongs to and show which company is active for this token. No tool can switch companies; to work in another company, reconnect your MCP client.",
+      inputSchema: z.object({}),
+      outputSchema: z.object({
+        activeOrgId: z.string(),
+        companies: z.array(
+          z.object({
+            orgId: z.string(),
+            name: z.string(),
+            slug: z.string(),
+            role: z.string(),
+            tier: z.enum(["shared", "enterprise"]),
+            active: z.boolean(),
+          }),
+        ),
+        switchingGuidance: z.string(),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+    },
+    async () => {
+      try {
+        const result = await listUserCompanies(d1, tenant);
+        return {
+          content: [
+            {
+              type: "text",
+              text: `${result.companies.map((c) => `${c.name} (${c.role}, ${c.tier}${c.active ? ", active" : ""})`).join("\n")}\n\n${result.switchingGuidance}`,
+            },
+          ],
+          structuredContent: result,
+        };
+      } catch (error) {
+        return sanitizeToolFailure("list your companies", envelope.requestId, error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_company_settings",
+    {
+      title: "Get company settings",
+      description:
+        "Read the active company's currency, fiscal year start month, and sales alert threshold (cached in Workers KV under a company-scoped key).",
+      inputSchema: z.object({}),
+      outputSchema: z.object({
+        settings: z.object({
+          currency: z.enum(COMPANY_CURRENCIES),
+          fiscalYearStartMonth: z.number().int(),
+          salesAlertThreshold: z.number(),
+          updatedAt: z.string().optional(),
+        }),
+        cacheHit: z.boolean(),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+    },
+    async () => {
+      try {
+        const result = await getCompanySettings(forTenant, settingsCache, tenant);
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Currency: ${result.settings.currency}, Fiscal year start month: ${result.settings.fiscalYearStartMonth}, Sales alert threshold: ${result.settings.salesAlertThreshold} (cacheHit=${result.cacheHit}).`,
+            },
+          ],
+          structuredContent: result,
+        };
+      } catch (error) {
+        return sanitizeToolFailure("read company settings", envelope.requestId, error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_company_settings",
+    {
+      title: "Update company settings",
+      description:
+        "Admin-only tool that updates the active company's currency, fiscal year start month, and sales alert threshold in Neon and clears the KV cache.",
+      inputSchema: z.object({
+        currency: z.enum(COMPANY_CURRENCIES),
+        fiscalYearStartMonth: z.number().int().min(1).max(12),
+        salesAlertThreshold: z.number().min(0).max(1_000_000_000),
+      }),
+      outputSchema: z.object({
+        currency: z.enum(COMPANY_CURRENCIES),
+        fiscalYearStartMonth: z.number().int(),
+        salesAlertThreshold: z.number(),
+        updatedAt: z.string().optional(),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+    },
+    async (args) => {
+      try {
+        const updated = await updateCompanySettings(
+          forTenant,
+          settingsCache,
+          tenant,
+          args,
+        );
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Updated company settings: currency=${updated.currency}, fiscalYearStartMonth=${updated.fiscalYearStartMonth}, salesAlertThreshold=${updated.salesAlertThreshold}.`,
+            },
+          ],
+          structuredContent: updated,
+        };
+      } catch (error) {
+        return sanitizeToolFailure("update company settings", envelope.requestId, error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "invite_member",
+    {
+      title: "Invite a company member",
+      description:
+        "Admin-only tool that creates a pending organization invitation for an email address in the active company.",
+      inputSchema: z.object({
+        email: z.string().trim().email().max(254),
+        role: z.enum(["member", "admin"]).default("member"),
+      }),
+      outputSchema: z.object({
+        invitationId: z.string(),
+        email: z.string(),
+        role: z.enum(["member", "admin"]),
+        status: z.literal("pending"),
+        expiresAt: z.string(),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        const invite = await inviteCompanyMember(d1, tenant, args);
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Invited ${invite.email} as ${invite.role} (invitation ${invite.invitationId}).`,
+            },
+          ],
+          structuredContent: invite,
+        };
+      } catch (error) {
+        return sanitizeToolFailure("invite company member", envelope.requestId, error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "remove_member",
+    {
+      title: "Remove a company member",
+      description:
+        "Admin-only tool that removes a member from the active company by email so they lose access on their next MCP call.",
+      inputSchema: z.object({
+        email: z.string().trim().email().max(254),
+      }),
+      outputSchema: z.object({
+        removedEmail: z.string(),
+        removedRole: z.string(),
+        removed: z.boolean(),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        const removed = await removeCompanyMember(d1, tenant, args);
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Removed ${removed.removedEmail} (${removed.removedRole}) from the company.`,
+            },
+          ],
+          structuredContent: removed,
+        };
+      } catch (error) {
+        return sanitizeToolFailure("remove company member", envelope.requestId, error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_company_members",
+    {
+      title: "List company members",
+      description: "Admin-only tool that lists members of the active company.",
+      inputSchema: z.object({}),
+      outputSchema: z.object({
+        members: z.array(
+          z.object({
+            userId: z.string(),
+            name: z.string(),
+            email: z.string(),
+            role: z.string(),
+          }),
+        ),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+    },
+    async () => {
+      try {
+        const result = await listCompanyMembers(d1, tenant);
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Found ${result.members.length} company member(s).`,
+            },
+          ],
+          structuredContent: result,
+        };
+      } catch (error) {
+        return sanitizeToolFailure("list company members", envelope.requestId, error);
+      }
+    },
+  );
+
+  return server;
+}
+
+export const mcpHandler = createMcpHandler(
+  (ctx) => createSalesMcpServer(ctx),
+  { route: "/mcp" },
+);
+
+const protectedMcp = requireMcpAuth(
+  auth,
+  async (request, claims) => {
+    const tenant = await resolveTenantContext(claims, env.DB);
+    return mcpHandler.fetch(request, {
+      authInfo: {
+        token: request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "",
+        clientId: "better-auth",
+        scopes: typeof claims.scope === "string"
+          ? claims.scope.split(" ")
+          : Array.isArray(claims.scope)
+            ? claims.scope.filter((scope): scope is string => typeof scope === "string")
+            : [],
+        expiresAt: typeof claims.exp === "number" ? claims.exp : undefined,
+        resource: new URL(mcpResource),
+        extra: {
+          userId: tenant.userId,
+          orgId: tenant.orgId,
+          role: tenant.role,
+          tier: tenant.tier,
+          databaseBinding: tenant.databaseBinding,
+          email: tenant.email,
+        },
+      },
+    });
+  },
+  {
+    resource: mcpResource,
+  },
+);
+
+function html(title: string, body: string): Response {
+  return new Response(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body style="font-family:system-ui;margin:3rem auto;max-width:32rem">${body}</body></html>`, {
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
+}
+
+export default {
+  async fetch(request, workerEnv, ctx) {
+    const url = new URL(request.url);
+
+    if (
+      url.pathname.startsWith("/api/auth/") ||
+      url.pathname.startsWith("/oauth2/") ||
+      url.pathname.startsWith("/.well-known/")
+    ) {
+      return auth.handler(request);
+    }
+
+    if (url.pathname === "/") {
+      return html("Stockroom MCP server", `
+        <h1>Stockroom MCP server is ready</h1>
+        <p>Connect an MCP client using the <code>/mcp</code> endpoint for Stockroom's semantic search and sales tools.</p>
+      `);
+    }
+
+    if (url.pathname === "/sign-in") {
+      const redirect = getOAuthAuthorizationRedirect(url.searchParams);
+      const successUrl = JSON.stringify(redirect);
+      return html("Stockroom sign in", `
+        <h1>Sign in to Stockroom</h1>
+        <form id="sign-in">
+          <label>Email<br><input name="email" type="email" required></label><br><br>
+          <label>Password<br><input name="password" type="password" required></label><br><br>
+          <button type="submit">Sign in</button>
+        </form>
+        <script>
+          document.querySelector("#sign-in").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            const response = await fetch("/api/auth/sign-in/email", {
+              method:"POST",
+              headers:{ "content-type":"application/json" },
+              credentials:"include",
+              body:JSON.stringify({ email:data.get("email"), password:data.get("password") })
+            });
+            if (response.ok) location.href=${successUrl} || "/";
+            else alert(await response.text());
+          });
+        </script>
+      `);
+    }
+
+    if (url.pathname === "/consent") {
+      const oauthQuery = getOAuthConsentQuery(url.searchParams);
+      if (!oauthQuery) {
+        return new Response("Missing signed OAuth query.", { status: 400 });
+      }
+      const oauthQueryJson = JSON.stringify(oauthQuery);
+      return html("Stockroom authorization", `
+        <h1>Authorize this MCP client?</h1>
+        <p>The client may search your Stockroom company's policies, read sales data, and create sales orders.</p>
+        <form id="consent">
+          <button name="accept" value="true" type="submit">Allow</button>
+          <button name="accept" value="false" type="submit">Deny</button>
+        </form>
+        <script>
+          document.querySelector("#consent").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const accept = event.submitter?.value === "true";
+            const response = await fetch("/api/auth/oauth2/consent", {
+              method:"POST",
+              headers:{ "content-type":"application/json" },
+              credentials:"include",
+              body:JSON.stringify({ accept, oauth_query:${oauthQueryJson} })
+            });
+            if (!response.ok) return alert(await response.text());
+            const result = await response.json();
+            if (result.redirect && result.url) location.href=result.url;
+            else if (result.url) location.href=result.url;
+          });
+        </script>
+      `);
+    }
+
+    if (url.pathname === "/auth/migrate") {
+      if (request.method !== "POST") {
+        return new Response("Method not allowed", {
+          status: 405,
+          headers: { Allow: "POST" },
+        });
+      }
+      if (
+        !(await isMigrationAuthorized(request, workerEnv.MIGRATION_SECRET))
+      ) {
+        return Response.json({ error: "Forbidden" }, { status: 403 });
+      }
+      const migrations = await migrateAuthDatabase(auth.options);
+      if (migrations.created.length === 0 && migrations.added.length === 0) {
+        return Response.json({ message: "No migrations needed" });
+      }
+      return Response.json(migrations);
+    }
+
+    if (url.pathname === "/ai/embed") {
+      if (request.method !== "POST") {
+        return new Response("Method not allowed", {
+          status: 405,
+          headers: { Allow: "POST" },
+        });
+      }
+      if (
+        !(await isMigrationAuthorized(request, workerEnv.MIGRATION_SECRET))
+      ) {
+        return Response.json({ error: "Forbidden" }, { status: 403 });
+      }
+      const parsed = z
+        .object({
+          texts: z.array(z.string().min(1).max(4000)).min(1).max(50),
+        })
+        .safeParse(await request.json().catch(() => null));
+      if (!parsed.success) {
+        return Response.json({ error: "Invalid texts payload" }, { status: 400 });
+      }
+      const data = await embedTexts(parsed.data.texts, {
+        ai: workerEnv.AI,
+        useTestEmbedder: workerEnv.USE_TEST_EMBEDDER === "true",
+      });
+      return Response.json({ data });
+    }
+
+    if (url.pathname === "/mcp") {
+      return protectedMcp(request);
+    }
+
+    return new Response("Not found", { status: 404 });
+  },
+} satisfies ExportedHandler<Env>;

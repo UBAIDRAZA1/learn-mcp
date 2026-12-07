@@ -1,0 +1,272 @@
+[
+  {
+    "id": "eval-01",
+    "persona": "sales_staff",
+    "category": "orders_read",
+    "prompt": "Show me the 10 most recent pending orders so we can follow up with buyers today.",
+    "expectedTool": "list_orders",
+    "expectedArgs": { "status": "pending", "limit": 10 },
+    "expectedWidget": "ui://stockroom/orders-table.html"
+  },
+  {
+    "id": "eval-02",
+    "persona": "sales_manager",
+    "category": "orders_read",
+    "prompt": "Open an interactive table of completed orders placed between 2026-10-01 and 2026-10-31.",
+    "expectedTool": "list_orders",
+    "expectedArgs": { "status": "completed", "dateFrom": "2026-10-01", "dateTo": "2026-10-31" },
+    "expectedWidget": "ui://stockroom/orders-table.html"
+  },
+  {
+    "id": "eval-03",
+    "persona": "sales_manager",
+    "category": "analytics_widget",
+    "prompt": "Plot monthly revenue as a sales breakdown chart for this quarter.",
+    "expectedTool": "get_sales_summary",
+    "expectedArgs": { "groupBy": "month" },
+    "expectedWidget": "ui://stockroom/sales-chart.html"
+  },
+  {
+    "id": "eval-04",
+    "persona": "sales_manager",
+    "category": "analytics_widget",
+    "prompt": "Compare total revenue by product SKU so I can see our top-selling equipment.",
+    "expectedTool": "get_sales_summary",
+    "expectedArgs": { "groupBy": "product" },
+    "expectedWidget": "ui://stockroom/sales-chart.html"
+  },
+  {
+    "id": "eval-05",
+    "persona": "sales_manager",
+    "category": "analytics_widget",
+    "prompt": "Rank our customers by completed order revenue.",
+    "expectedTool": "get_sales_summary",
+    "expectedArgs": { "groupBy": "customer" },
+    "expectedWidget": "ui://stockroom/sales-chart.html"
+  },
+  {
+    "id": "eval-06",
+    "persona": "sales_staff",
+    "category": "order_entry_widget",
+    "prompt": "Open the order entry form so I can enter a new wholesale purchase order manually.",
+    "expectedTool": "open_order_form",
+    "expectedArgs": {},
+    "expectedWidget": "ui://stockroom/order-form.html"
+  },
+  {
+    "id": "eval-07",
+    "persona": "sales_staff",
+    "category": "semantic_search",
+    "prompt": "Find barcode scanners or receipt printers in the catalog for a retail counter.",
+    "expectedTool": "find_products",
+    "expectedArgs": { "query": "barcode scanners receipt printers retail counter" },
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-08",
+    "persona": "sales_staff",
+    "category": "semantic_search",
+    "prompt": "What is our company policy on wholesale discounts and net-30 payment terms?",
+    "expectedTool": "search_sales_policy",
+    "expectedArgs": { "query": "wholesale discounts net-30 payment terms" },
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-09",
+    "persona": "sales_manager",
+    "category": "policy_write",
+    "prompt": "Publish a new sales policy document titled Holiday Return Extension covering 45-day returns on unopened POS terminals.",
+    "expectedTool": "add_policy_document",
+    "expectedArgs": { "title": "Holiday Return Extension" },
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-10",
+    "persona": "sales_staff",
+    "category": "schema_discovery",
+    "prompt": "Show me the tables and columns available in the Stockroom sales database.",
+    "expectedTool": "describe_schema",
+    "expectedArgs": {},
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-11",
+    "persona": "sales_manager",
+    "category": "business_qa",
+    "prompt": "Which active products have zero completed sales so we can review slow-moving inventory?",
+    "expectedTool": "answer_business_question",
+    "expectedArgs": { "question": "products_never_sold" },
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-12",
+    "persona": "sales_manager",
+    "category": "architecture_qa",
+    "prompt": "Compare our multi-tenant RLS schema approach against the single-tenant baseline.",
+    "expectedTool": "compare_designs",
+    "expectedArgs": {},
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-13",
+    "persona": "sales_staff",
+    "category": "draft_flow",
+    "prompt": "Add 3 units of product P-101 for customer CUST-1001 to my current order draft.",
+    "expectedTool": "add_to_draft",
+    "expectedArgs": { "customerId": "CUST-1001", "productId": "P-101", "quantity": 3 },
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-14",
+    "persona": "sales_staff",
+    "category": "draft_flow",
+    "prompt": "What items are currently sitting in my active order draft?",
+    "expectedTool": "view_draft",
+    "expectedArgs": {},
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-15",
+    "persona": "sales_staff",
+    "category": "draft_flow",
+    "prompt": "Submit my active order draft as a real order now.",
+    "expectedTool": "submit_draft",
+    "expectedArgs": {},
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-16",
+    "persona": "sales_staff",
+    "category": "destructive_confirmed",
+    "prompt": "Clear and discard everything currently in my order draft.",
+    "expectedTool": "clear_draft",
+    "expectedArgs": {},
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-17",
+    "persona": "sales_staff",
+    "category": "orders_write",
+    "prompt": "Create a single order right now for customer CUST-1001 with 2 units of SKU-001 on 2026-12-04.",
+    "expectedTool": "create_order",
+    "expectedArgs": { "customerId": "CUST-1001" },
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-18",
+    "persona": "sales_manager",
+    "category": "destructive_confirmed",
+    "prompt": "Cancel order ORD-2026-0042 because the buyer withdrew the purchase order.",
+    "expectedTool": "cancel_order",
+    "expectedArgs": { "orderId": "ORD-2026-0042" },
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-19",
+    "persona": "sales_staff",
+    "category": "bulk_import_queue",
+    "prompt": "Bulk import this CSV batch of orders: customer_id,order_date,product_id,quantity\\nCUST-1001,2026-12-01,P-101,5",
+    "expectedTool": "bulk_import_orders",
+    "expectedArgs": {},
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-20",
+    "persona": "sales_staff",
+    "category": "bulk_import_queue",
+    "prompt": "Check the progress of my bulk order import job IMP-2026-001.",
+    "expectedTool": "get_import_status",
+    "expectedArgs": { "importId": "IMP-2026-001" },
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-21",
+    "persona": "sales_manager",
+    "category": "workflow_task_widget",
+    "prompt": "Start an annual sales report task for 2026 and show me the live task status tracker.",
+    "expectedTool": "start_sales_report",
+    "expectedArgs": { "year": 2026 },
+    "expectedWidget": "ui://stockroom/task-status.html"
+  },
+  {
+    "id": "eval-22",
+    "persona": "sales_manager",
+    "category": "workflow_task_widget",
+    "prompt": "What is the current status of sales report workflow run rep-2026-q4?",
+    "expectedTool": "get_report_status",
+    "expectedArgs": { "reportId": "rep-2026-q4" },
+    "expectedWidget": "ui://stockroom/task-status.html"
+  },
+  {
+    "id": "eval-23",
+    "persona": "sales_manager",
+    "category": "workflow_approval",
+    "prompt": "Approve the waiting 2026 annual sales report task rep-2026-q4 so it can finalize and store the summary.",
+    "expectedTool": "approve_report",
+    "expectedArgs": { "reportId": "rep-2026-q4" },
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-24",
+    "persona": "sales_manager",
+    "category": "destructive_confirmed",
+    "prompt": "Terminate and cancel the stuck sales report task rep-2026-q4.",
+    "expectedTool": "cancel_sales_report",
+    "expectedArgs": { "taskId": "rep-2026-q4" },
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-25",
+    "persona": "sales_manager",
+    "category": "events",
+    "prompt": "Subscribe me to order.created and sales.threshold_reached events when monthly revenue crosses $25,000.",
+    "expectedTool": "subscribe_events",
+    "expectedArgs": { "monthlyThreshold": 25000 },
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-26",
+    "persona": "sales_staff",
+    "category": "events",
+    "prompt": "List the most recent company domain events pushed to our event feed.",
+    "expectedTool": "list_recent_events",
+    "expectedArgs": {},
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-27",
+    "persona": "sales_manager",
+    "category": "events",
+    "prompt": "Kick off a workflow reaction for event evt-12345 because our monthly revenue threshold was reached.",
+    "expectedTool": "react_to_event",
+    "expectedArgs": { "eventId": "evt-12345" },
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-28",
+    "persona": "sales_manager",
+    "category": "company_admin",
+    "prompt": "Check our current company configuration settings, currency, and max order threshold.",
+    "expectedTool": "get_company_settings",
+    "expectedArgs": {},
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-29",
+    "persona": "sales_manager",
+    "category": "company_admin",
+    "prompt": "List all team members in our company workspace and show their roles.",
+    "expectedTool": "list_company_members",
+    "expectedArgs": {},
+    "expectedWidget": null
+  },
+  {
+    "id": "eval-30",
+    "persona": "sales_manager",
+    "category": "security_audit",
+    "prompt": "Review the recent security audit logs to verify which tools were called and whether any calls failed.",
+    "expectedTool": "list_audit_logs",
+    "expectedArgs": {},
+    "expectedWidget": null
+  }
+]

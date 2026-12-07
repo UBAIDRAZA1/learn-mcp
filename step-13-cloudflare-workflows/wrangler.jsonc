@@ -1,0 +1,66 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-13",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-04",
+	"workers_dev": true,
+	"vars": {
+		"BETTER_AUTH_URL": "https://learn-mcp-step-13.ubaid-raza.workers.dev"
+	},
+	"ai": {
+		"binding": "AI"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "learn-mcp-auth",
+			"database_id": "e4ec3c44-046c-476f-83ec-b832fd5df8ad"
+		}
+	],
+	"kv_namespaces": [
+		{
+			"binding": "SETTINGS_KV",
+			"id": "e4287fcf211a491997d3369178fdc67e"
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "USER_STATE",
+				"class_name": "UserState"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"UserState"
+			]
+		}
+	],
+	"queues": {
+		"producers": [
+			{
+				"binding": "ORDER_IMPORTS_QUEUE",
+				"queue": "order-imports-step-13"
+			}
+		],
+		"consumers": [
+			{
+				"queue": "order-imports-step-13",
+				"max_batch_size": 10,
+				"max_batch_timeout": 5,
+				"max_retries": 3,
+				"dead_letter_queue": "order-imports-step-13-dlq"
+			}
+		]
+	},
+	"workflows": [
+		{
+			"name": "generate-sales-report",
+			"binding": "SALES_REPORT_WORKFLOW",
+			"class_name": "GenerateSalesReportWorkflow"
+		}
+	]
+}

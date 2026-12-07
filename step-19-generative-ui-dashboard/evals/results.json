@@ -1,0 +1,250 @@
+{
+  "generatedAt": "2026-12-04T21:41:07.558Z",
+  "mode": "validate-only",
+  "mcpUrl": "https://learn-mcp-step-19.ubaid-raza.workers.dev/mcp",
+  "promptCount": 30,
+  "registeredToolsCount": 35,
+  "registeredWidgetsCount": 5,
+  "results": [
+    {
+      "id": "eval-01",
+      "persona": "sales_staff",
+      "expectedTool": "list_orders",
+      "expectedWidget": "ui://stockroom/orders-table.html",
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-02",
+      "persona": "sales_manager",
+      "expectedTool": "list_orders",
+      "expectedWidget": "ui://stockroom/orders-table.html",
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-03",
+      "persona": "sales_manager",
+      "expectedTool": "get_sales_summary",
+      "expectedWidget": "ui://stockroom/sales-chart.html",
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-04",
+      "persona": "sales_manager",
+      "expectedTool": "get_sales_summary",
+      "expectedWidget": "ui://stockroom/sales-chart.html",
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-05",
+      "persona": "sales_manager",
+      "expectedTool": "get_sales_summary",
+      "expectedWidget": "ui://stockroom/sales-chart.html",
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-06",
+      "persona": "sales_staff",
+      "expectedTool": "open_order_form",
+      "expectedWidget": "ui://stockroom/order-form.html",
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-07",
+      "persona": "sales_staff",
+      "expectedTool": "find_products",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-08",
+      "persona": "sales_staff",
+      "expectedTool": "search_sales_policy",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-09",
+      "persona": "sales_manager",
+      "expectedTool": "add_policy_document",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-10",
+      "persona": "sales_staff",
+      "expectedTool": "describe_schema",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-11",
+      "persona": "sales_manager",
+      "expectedTool": "answer_business_question",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-12",
+      "persona": "sales_manager",
+      "expectedTool": "compare_designs",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-13",
+      "persona": "sales_staff",
+      "expectedTool": "add_to_draft",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-14",
+      "persona": "sales_staff",
+      "expectedTool": "view_draft",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-15",
+      "persona": "sales_staff",
+      "expectedTool": "submit_draft",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-16",
+      "persona": "sales_staff",
+      "expectedTool": "clear_draft",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-17",
+      "persona": "sales_staff",
+      "expectedTool": "create_order",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-18",
+      "persona": "sales_manager",
+      "expectedTool": "cancel_order",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-19",
+      "persona": "sales_staff",
+      "expectedTool": "bulk_import_orders",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-20",
+      "persona": "sales_staff",
+      "expectedTool": "get_import_status",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-21",
+      "persona": "sales_manager",
+      "expectedTool": "start_sales_report",
+      "expectedWidget": "ui://stockroom/task-status.html",
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-22",
+      "persona": "sales_manager",
+      "expectedTool": "get_report_status",
+      "expectedWidget": "ui://stockroom/task-status.html",
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-23",
+      "persona": "sales_manager",
+      "expectedTool": "approve_report",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-24",
+      "persona": "sales_manager",
+      "expectedTool": "cancel_sales_report",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-25",
+      "persona": "sales_manager",
+      "expectedTool": "subscribe_events",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-26",
+      "persona": "sales_staff",
+      "expectedTool": "list_recent_events",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-27",
+      "persona": "sales_manager",
+      "expectedTool": "react_to_event",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-28",
+      "persona": "sales_manager",
+      "expectedTool": "get_company_settings",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-29",
+      "persona": "sales_manager",
+      "expectedTool": "list_company_members",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    },
+    {
+      "id": "eval-30",
+      "persona": "sales_manager",
+      "expectedTool": "list_audit_logs",
+      "expectedWidget": null,
+      "schemaValid": true,
+      "claudeApiRun": "skipped (--validate-only)"
+    }
+  ]
+}

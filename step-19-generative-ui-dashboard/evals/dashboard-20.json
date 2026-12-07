@@ -1,0 +1,22 @@
+[
+  { "id": "dash-01", "prompt": "How did we do overall this quarter? Show me KPIs, top buyers, and recent flow.", "expectedTool": "get_sales_dashboard", "expectedWidget": "ui://stockroom/sales-dashboard.html", "expectedIntent": "executive_overview" },
+  { "id": "dash-02", "prompt": "Show me last quarter's sales trend and next month's forecast.", "expectedTool": "get_sales_dashboard", "expectedWidget": "ui://stockroom/sales-dashboard.html", "expectedIntent": "quarterly_forecast" },
+  { "id": "dash-03", "prompt": "Which customers are driving our revenue right now?", "expectedTool": "get_sales_dashboard", "expectedWidget": "ui://stockroom/sales-dashboard.html", "expectedIntent": "customer_pulse" },
+  { "id": "dash-04", "prompt": "Give me today's warehouse operations pulse with pending orders and my draft.", "expectedTool": "get_sales_dashboard", "expectedWidget": "ui://stockroom/sales-dashboard.html", "expectedIntent": "operations_health" },
+  { "id": "dash-05", "prompt": "Plot completed revenue by month on a chart.", "expectedTool": "get_sales_summary", "expectedWidget": "ui://stockroom/sales-chart.html" },
+  { "id": "dash-06", "prompt": "Compare sales revenue across each product SKU.", "expectedTool": "get_sales_summary", "expectedWidget": "ui://stockroom/sales-chart.html" },
+  { "id": "dash-07", "prompt": "Show our customer revenue ranking chart.", "expectedTool": "get_sales_summary", "expectedWidget": "ui://stockroom/sales-chart.html" },
+  { "id": "dash-08", "prompt": "Open the interactive orders table for pending orders.", "expectedTool": "list_orders", "expectedWidget": "ui://stockroom/orders-table.html" },
+  { "id": "dash-09", "prompt": "List our cancelled or refunded orders from November.", "expectedTool": "list_orders", "expectedWidget": "ui://stockroom/orders-table.html" },
+  { "id": "dash-10", "prompt": "Open an order entry form so I can log a new PO.", "expectedTool": "open_order_form", "expectedWidget": "ui://stockroom/order-form.html" },
+  { "id": "dash-11", "prompt": "Start a durable 2026 sales report task and show live progress.", "expectedTool": "start_sales_report", "expectedWidget": "ui://stockroom/task-status.html" },
+  { "id": "dash-12", "prompt": "Check the task progress on my running annual report.", "expectedTool": "get_report_status", "expectedWidget": "ui://stockroom/task-status.html" },
+  { "id": "dash-13", "prompt": "What are our net-30 payment and wholesale discount policy rules?", "expectedTool": "search_sales_policy", "expectedWidget": null },
+  { "id": "dash-14", "prompt": "Search our catalog for dual-band wireless POS terminals.", "expectedTool": "find_products", "expectedWidget": null },
+  { "id": "dash-15", "prompt": "Which active products have never been sold?", "expectedTool": "answer_business_question", "expectedWidget": null },
+  { "id": "dash-16", "prompt": "Add 4 wireless scanners for Bilal Hardware to my draft order.", "expectedTool": "add_to_draft", "expectedWidget": null },
+  { "id": "dash-17", "prompt": "Submit my active draft as a real order.", "expectedTool": "submit_draft", "expectedWidget": null },
+  { "id": "dash-18", "prompt": "What is my company currency and sales alert threshold?", "expectedTool": "get_company_settings", "expectedWidget": null },
+  { "id": "dash-19", "prompt": "Cancel order ORD-2026-0042 after asking me to confirm.", "expectedTool": "cancel_order", "expectedWidget": null },
+  { "id": "dash-20", "prompt": "Show our security audit logs for the last 20 tool calls.", "expectedTool": "list_audit_logs", "expectedWidget": null }
+]

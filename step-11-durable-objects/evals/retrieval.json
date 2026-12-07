@@ -1,0 +1,109 @@
+{
+  "threshold": 0.46,
+  "questions": [
+    {
+      "id": "shared-discount-15",
+      "company": "shared",
+      "orgId": "684287e4-ccc4-4e78-96b1-fd5fa52d73dd",
+      "query": "Can I give a 15% discount to a distributor without manager approval?",
+      "expectedDocumentId": "discount-policy.md",
+      "expectedLine": 4,
+      "abstain": false
+    },
+    {
+      "id": "shared-discount-new",
+      "company": "shared",
+      "orgId": "684287e4-ccc4-4e78-96b1-fd5fa52d73dd",
+      "query": "What introductory discount can a brand-new distributor account get on its first order?",
+      "expectedDocumentId": "discount-policy.md",
+      "expectedLine": 6,
+      "abstain": false
+    },
+    {
+      "id": "shared-returns-opened",
+      "company": "shared",
+      "orgId": "684287e4-ccc4-4e78-96b1-fd5fa52d73dd",
+      "query": "What is our returns rule and restocking fee for opened non-defective items?",
+      "expectedDocumentId": "returns-policy.md",
+      "expectedLine": 4,
+      "abstain": false
+    },
+    {
+      "id": "shared-returns-cold-unsealed",
+      "company": "shared",
+      "orgId": "684287e4-ccc4-4e78-96b1-fd5fa52d73dd",
+      "query": "Can customers send back opened shipping label rolls or unsealed cold-chain consumables?",
+      "expectedDocumentId": "returns-policy.md",
+      "expectedLine": 6,
+      "abstain": false
+    },
+    {
+      "id": "shared-credit-net15",
+      "company": "shared",
+      "orgId": "684287e4-ccc4-4e78-96b1-fd5fa52d73dd",
+      "query": "When does a distributor qualify for Net 15 invoice payment terms and what is the limit?",
+      "expectedDocumentId": "credit-terms.md",
+      "expectedLine": 4,
+      "abstain": false
+    },
+    {
+      "id": "shared-offtopic-payroll",
+      "company": "shared",
+      "orgId": "684287e4-ccc4-4e78-96b1-fd5fa52d73dd",
+      "query": "How do employees enroll in dental insurance and 401k benefits?",
+      "abstain": true
+    },
+    {
+      "id": "enterprise-discount-20",
+      "company": "enterprise",
+      "orgId": "ccee3054-93dc-40d8-9a34-0ef5d028189e",
+      "query": "What maximum discount can an enterprise account manager approve without escalation?",
+      "expectedDocumentId": "discount-policy.md",
+      "expectedLine": 3,
+      "abstain": false
+    },
+    {
+      "id": "enterprise-discount-bulk",
+      "company": "enterprise",
+      "orgId": "ccee3054-93dc-40d8-9a34-0ef5d028189e",
+      "query": "What bulk volume discount applies on orders over $5,000?",
+      "expectedDocumentId": "discount-policy.md",
+      "expectedLine": 4,
+      "abstain": false
+    },
+    {
+      "id": "enterprise-returns-defective",
+      "company": "enterprise",
+      "orgId": "ccee3054-93dc-40d8-9a34-0ef5d028189e",
+      "query": "Do defective POS terminals or barcode scanners pay a restocking fee?",
+      "expectedDocumentId": "returns-policy.md",
+      "expectedLine": 4,
+      "abstain": false
+    },
+    {
+      "id": "enterprise-credit-net30",
+      "company": "enterprise",
+      "orgId": "ccee3054-93dc-40d8-9a34-0ef5d028189e",
+      "query": "Do approved enterprise retailers get Net 30 invoice terms on their first order?",
+      "expectedDocumentId": "credit-terms.md",
+      "expectedLine": 3,
+      "abstain": false
+    },
+    {
+      "id": "enterprise-credit-ach",
+      "company": "enterprise",
+      "orgId": "ccee3054-93dc-40d8-9a34-0ef5d028189e",
+      "query": "Can enterprise invoices be paid via ACH or wire transfer without a surcharge?",
+      "expectedDocumentId": "credit-terms.md",
+      "expectedLine": 5,
+      "abstain": false
+    },
+    {
+      "id": "enterprise-offtopic-weather",
+      "company": "enterprise",
+      "orgId": "ccee3054-93dc-40d8-9a34-0ef5d028189e",
+      "query": "What is the forecasted weather and airport flight delay schedule in Karachi tomorrow?",
+      "abstain": true
+    }
+  ]
+}

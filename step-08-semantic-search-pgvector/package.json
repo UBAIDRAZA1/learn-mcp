@@ -1,0 +1,41 @@
+{
+  "name": "learn-mcp-step-08",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "typecheck": "wrangler types && tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/*.node.test.mjs tests/tenancy/*.node.test.mjs",
+    "test:workers": "vitest run",
+    "deploy": "wrangler deploy",
+    "auth:migrate": "node scripts/migrate-auth.mjs",
+    "db:migrate": "node scripts/migrate-db.mjs",
+    "db:migrate-all": "node scripts/migrate-all-tenants.mjs",
+    "db:setup-role": "node scripts/setup-connector-role.mjs",
+    "db:seed": "node scripts/seed-company.mjs",
+    "db:set-tenant": "node scripts/set-enterprise-tenant.mjs",
+    "embed": "node --experimental-strip-types scripts/embed.mjs",
+    "eval:retrieval": "node --experimental-strip-types scripts/eval-retrieval.mjs",
+    "db:explain": "node --experimental-strip-types scripts/explain-vector-search.mjs",
+    "hyperdrive:create": "node scripts/create-hyperdrive.mjs",
+    "secrets:push": "node scripts/push-secrets.mjs"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "1.7.29",
+    "@better-auth/mcp": "1.7.29",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.34.1",
+    "better-auth": "1.7.29",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.0",
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.169.0"
+  }
+}

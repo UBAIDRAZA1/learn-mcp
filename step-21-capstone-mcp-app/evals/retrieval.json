@@ -1,0 +1,13 @@
+{
+  "threshold": 0.46,
+  "questions": [
+    { "id": "inv-rma-30days", "orgTier": "shared", "query": "Within how many days are defective scanners or POS terminals replaced by suppliers?", "expectedDocId": "supplier-returns.md", "expectedLine": 3, "shouldAbstain": false },
+    { "id": "inv-short-ship-48h", "orgTier": "shared", "query": "How quickly must receiving staff log short shipments or missing cartons?", "expectedDocId": "supplier-returns.md", "expectedLine": 4, "shouldAbstain": false },
+    { "id": "inv-opened-consumables", "orgTier": "shared", "query": "Can opened thermal label rolls or unsealed tape cartons be returned?", "expectedDocId": "supplier-returns.md", "expectedLine": 5, "shouldAbstain": false },
+    { "id": "inv-lead-time", "orgTier": "shared", "query": "What is the standard shipping lead time and payment terms for approved hardware suppliers?", "expectedDocId": "reorder-sla.md", "expectedLine": 3, "shouldAbstain": false },
+    { "id": "inv-safety-stock", "orgTier": "shared", "query": "When should stockroom staff trigger a reorder draft?", "expectedDocId": "reorder-sla.md", "expectedLine": 5, "shouldAbstain": false },
+    { "id": "inv-cold-probe", "orgTier": "shared", "query": "What temperature threshold causes cold-chain thermal containers to be quarantined at dock inspection?", "expectedDocId": "cold-chain-receiving.md", "expectedLine": 3, "shouldAbstain": false },
+    { "id": "inv-abstain-payroll", "orgTier": "shared", "query": "What is the HR maternity leave and payroll reimbursement policy?", "expectedDocId": null, "expectedLine": null, "shouldAbstain": true },
+    { "id": "inv-abstain-weather", "orgTier": "shared", "query": "What will the weather forecast in Karachi be next Sunday?", "expectedDocId": null, "expectedLine": null, "shouldAbstain": true }
+  ]
+}
