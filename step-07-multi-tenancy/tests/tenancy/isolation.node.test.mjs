@@ -429,37 +429,95 @@ test("no registered MCP tool inputSchema accepts org_id, orgId, user_id, or user
 const sharedConnectorUrl = await loadEnvVar("CONNECTOR_DATABASE_URL");
 const enterpriseConnectorUrl = await loadEnvVar("ENTERPRISE_CONNECTOR_DATABASE_URL");
 
+async function seedLiveTenantOrder(connectorUrl, orgId) {
+  const client = new Client({ connectionString: connectorUrl });
+  await client.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.tenant_id', $1, true)", [orgId]);
+    await client.query(
+      `INSERT INTO public.customers (org_id, customer_id, name, email, city)
+       VALUES ($1, $2, 'Step 07 RLS test', $3, 'Test City')
+       ON CONFLICT (org_id, customer_id) DO NOTHING`,
+      [orgId, `${orgId}-customer`, `${orgId}@step07.test`],
+    );
+    await client.query(
+      `INSERT INTO public.orders (org_id, order_id, order_date, order_status, customer_id)
+       VALUES ($1, $2, CURRENT_DATE, 'completed', $3)
+       ON CONFLICT (org_id, order_id) DO NOTHING`,
+      [orgId, `${orgId}-order`, `${orgId}-customer`],
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+async function cleanupLiveTenant(connectorUrl, orgId) {
+  const client = new Client({ connectionString: connectorUrl });
+  await client.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.tenant_id', $1, true)", [orgId]);
+    await client.query("DELETE FROM public.order_items WHERE org_id = $1", [orgId]);
+    await client.query("DELETE FROM public.orders WHERE org_id = $1", [orgId]);
+    await client.query("DELETE FROM public.customers WHERE org_id = $1", [orgId]);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+async function readVisibleOrgs(connectorUrl, tenantId) {
+  const client = new Client({ connectionString: connectorUrl });
+  await client.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
+    const rows = await client.query("SELECT DISTINCT org_id FROM public.orders");
+    await client.query("ROLLBACK");
+    return rows.rows.map((r) => r.org_id);
+  } finally {
+    await client.end();
+  }
+}
+
 test(
-  "live cross-tenant test: shared and dedicated Neon databases isolate Company A and Company B even without WHERE",
+  "live cross-tenant test: shared and dedicated Neon databases isolate seeded companies even without WHERE",
   { skip: sharedConnectorUrl ? false : "CONNECTOR_DATABASE_URL not set." },
   async () => {
-    const ORG_A = "684287e4-ccc4-4e78-96b1-fd5fa52d73dd";
-    const ORG_B = "ccee3054-93dc-40d8-9a34-0ef5d028189e";
+    const ORG_A = "step07-live-org-a";
+    const ORG_B = "step07-live-org-b";
 
-    const clientA = new Client({ connectionString: sharedConnectorUrl });
-    await clientA.connect();
+    await seedLiveTenantOrder(sharedConnectorUrl, ORG_A);
+    await seedLiveTenantOrder(sharedConnectorUrl, ORG_B);
     try {
-      await clientA.query("BEGIN");
-      await clientA.query("SELECT set_config('app.tenant_id', $1, true)", [ORG_A]);
-      // Query intentionally omits WHERE clause; RLS must return only ORG_A.
-      const rows = await clientA.query("SELECT DISTINCT org_id FROM public.orders");
-      assert.deepEqual(rows.rows.map((r) => r.org_id), [ORG_A]);
-      await clientA.query("ROLLBACK");
+      // Queries intentionally omit WHERE; RLS must return only the active tenant.
+      assert.deepEqual(await readVisibleOrgs(sharedConnectorUrl, ORG_A), [ORG_A]);
+      assert.deepEqual(await readVisibleOrgs(sharedConnectorUrl, ORG_B), [ORG_B]);
+      assert.deepEqual(await readVisibleOrgs(sharedConnectorUrl, "step07-live-org-none"), []);
     } finally {
-      await clientA.end();
+      await cleanupLiveTenant(sharedConnectorUrl, ORG_A);
+      await cleanupLiveTenant(sharedConnectorUrl, ORG_B);
     }
 
     if (enterpriseConnectorUrl && !enterpriseConnectorUrl.includes("ep-enterprise.us-east-2")) {
-      const clientB = new Client({ connectionString: enterpriseConnectorUrl });
-      await clientB.connect();
+      const ENT_ORG_A = "step07-live-ent-a";
+      const ENT_ORG_B = "step07-live-ent-b";
+      await seedLiveTenantOrder(enterpriseConnectorUrl, ENT_ORG_A);
+      await seedLiveTenantOrder(enterpriseConnectorUrl, ENT_ORG_B);
       try {
-        await clientB.query("BEGIN");
-        await clientB.query("SELECT set_config('app.tenant_id', $1, true)", [ORG_B]);
-        const rows = await clientB.query("SELECT DISTINCT org_id FROM public.orders");
-        assert.deepEqual(rows.rows.map((r) => r.org_id), [ORG_B]);
-        await clientB.query("ROLLBACK");
+        assert.deepEqual(await readVisibleOrgs(enterpriseConnectorUrl, ENT_ORG_A), [ENT_ORG_A]);
+        assert.deepEqual(await readVisibleOrgs(enterpriseConnectorUrl, ENT_ORG_B), [ENT_ORG_B]);
       } finally {
-        await clientB.end();
+        await cleanupLiveTenant(enterpriseConnectorUrl, ENT_ORG_A);
+        await cleanupLiveTenant(enterpriseConnectorUrl, ENT_ORG_B);
       }
     }
   },
