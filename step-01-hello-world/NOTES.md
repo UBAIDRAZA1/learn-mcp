@@ -1,6 +1,6 @@
 # Step 01 notes: Hello World: A Minimal Remote MCP Server on Cloudflare
 
-Live server: https://learn-mcp-step-01.<your-subdomain>.workers.dev/mcp
+Live server: https://learn-mcp-step-01.ubaid-raza.workers.dev/mcp
 
 Route: FDE Hackathon
 
@@ -12,7 +12,7 @@ Defence video: none for this step
 
 I built a TypeScript remote MCP server on Cloudflare Workers. It serves `/mcp` with Cloudflare's stateless `createMcpHandler`, creating a fresh MCP server for each request. It exposes two read-only tools: `greet` and `get_time`.
 
-Run it locally with `npm install`, `npm run dev`, then point the MCP Inspector at the printed local `/mcp` URL. A local `tools/list` request to `http://localhost:8787/mcp` listed both tools with their schemas. Run checks with `npm run typecheck`, `npm test`, and `npx cf build`. Deploy with `npm run deploy` after signing in to Cloudflare in the browser. Connect the deployed `/mcp` URL once in Claude as a custom connector and in ChatGPT as a custom MCP server.
+Run it locally with `npm install`, `npm run dev`, then point the MCP Inspector at the printed local `/mcp` URL. A local `tools/list` request to `http://localhost:8787/mcp` listed both tools with their schemas. Run checks with `npm run typecheck`, `npm test`, and `npx cf build`. I deployed to Cloudflare as `learn-mcp-step-01`; a `tools/list` request to the live `/mcp` URL returned `greet` and `get_time`. Connect that URL once in Claude as a custom connector and in ChatGPT as a custom MCP server.
 
 ## My decisions
 
@@ -20,8 +20,10 @@ I used `@modelcontextprotocol/server` v2, not the v1 `@modelcontextprotocol/sdk`
 
 ## Screenshots
 
-- `claude.png`: pending after the live Claude test
-- `chatgpt.png`: pending after the live ChatGPT test
+Screenshots are still pending and will be done at the end of the hackathon; they are not part of this commit.
+
+- `claude.png`: pending, to be captured after the live Claude test
+- `chatgpt.png`: pending, to be captured after the live ChatGPT test
 
 ## Practice
 
